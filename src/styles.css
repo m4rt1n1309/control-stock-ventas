@@ -271,14 +271,18 @@ input:focus, select:focus { outline: 2px solid var(--primary); outline-offset: -
 .pay h3 { margin: 8px 0 0; }
 .big-amount { font-size: 2.4rem; font-weight: 700; text-align: center; }
 
-.method-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.method-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+/* Todos del mismo tamaño: 3 por fila (celular / tablet), 5 en una fila (PC) */
 .method-grid button {
-  font: inherit; padding: 14px 8px; border-radius: 10px; cursor: pointer;
+  --cols: 3;
+  flex: 0 0 calc((100% - (var(--cols) - 1) * 8px) / var(--cols));
+  min-width: 0; min-height: 78px;
+  font: inherit; font-size: 0.95rem; line-height: 1.15; text-align: center;
+  padding: 10px 6px; border-radius: 10px; cursor: pointer;
   border: 2px solid var(--border); background: var(--surface); color: var(--text);
-  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
 }
-.method-grid button span { font-size: 1.4rem; }
-.method-grid button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.method-grid button span { font-size: 1.4rem; line-height: 1; }
 .method-grid button.active { border-color: var(--primary); background: var(--info-bg); font-weight: 600; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -288,7 +292,7 @@ input:focus, select:focus { outline: 2px solid var(--primary); outline-offset: -
 }
 
 .change-box { text-align: center; font-size: 1.2rem; padding: 12px; border-radius: 10px; background: var(--ok-bg); color: var(--ok); }
-.change-box strong { font-size: 1.6rem; }
+.change-box strong { font-size: 1.6rem; white-space: nowrap; }
 .change-box.neg { background: var(--err-bg); color: var(--err); }
 
 .done { text-align: center; align-items: stretch; }
@@ -400,8 +404,7 @@ a.btn { display: inline-block; text-decoration: none; text-align: center; }
   .paybar strong { font-size: 2.4rem; }
   .paybar .btn { padding: 18px; font-size: 1.25rem; }
 
-  .method-grid { grid-template-columns: repeat(5, 1fr); }
-  .method-grid button:last-child { grid-column: auto; }
+  .method-grid button { --cols: 5; }
   .big-amount { font-size: 3.2rem; }
 
   .list.products {
