@@ -14,7 +14,7 @@ import {
   getSessionSales,
   getSessionSummary,
 } from '../lib/api'
-import { fmtDateTime, fmtMoney, fmtTime, METHOD_LABEL, parseNumber } from '../lib/format'
+import { fmtDateTime, fmtMoney, fmtTime, parseNumber, saleMethodText } from '../lib/format'
 
 const VIEWS = [
   ['actual', 'Caja actual'],
@@ -322,7 +322,7 @@ function SessionSales({ sessionId }) {
           <div className="sale-head">
             <span>
               #{s.id} · {fmtTime(s.created_at)}{' '}
-              <small className="muted">{METHOD_LABEL[s.payment_method] || s.payment_method}</small>
+              <small className="muted">{saleMethodText(s)}</small>
             </span>
             <strong>{fmtMoney(s.total)}</strong>
           </div>

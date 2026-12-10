@@ -1,5 +1,5 @@
 import { APP_NAME } from './license'
-import { fmtMoney, fmtQty, METHOD_LABEL } from './format'
+import { fmtMoney, fmtQty, METHOD_LABEL, saleParts } from './format'
 
 export const monthName = (date) => date.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })
 
@@ -16,7 +16,7 @@ export function summarize(sales) {
   const byProduct = new Map()
 
   for (const s of sales) {
-    byMethod[s.payment_method] = (byMethod[s.payment_method] || 0) + Number(s.total)
+    for (const [m, t] of saleParts(s)) byMethod[m] = (byMethod[m] || 0) + t
     const k = dayKey(s.created_at)
     const day = byDay.get(k) || { count: 0, total: 0 }
     day.count += 1
@@ -65,7 +65,7 @@ export async function downloadMonthPdf(month, sales) {
     body: [
       ['Cantidad de ventas', String(r.count)],
       ['Total vendido', fmtMoney(r.total)],
-      ...Object.entries(r.byMethod).map(([m, v]) => [`  ${METHOD_LABEL[m] || m}`, fmtMoney(v)]),
+      ...Object.entries(r.byMethod).filter(([, v]) => v !== 0).map(([m, v]) => [`  ${METHOD_LABEL[m] || m}`, fmtMoney(v)]),
     ],
     headStyles: head,
     columnStyles: { 1: right },

@@ -11,6 +11,7 @@ const METHODS = [
   ['debito', '💳', 'Débito'],
   ['credito', '💳', 'Crédito'],
   ['transferencia', '📱', 'Transf. / QR'],
+  ['mixto', '💵📱', 'Efectivo + Transf.'],
 ]
 const BILLS = [1000, 2000, 5000, 10000, 20000]
 
@@ -93,6 +94,7 @@ export default function Caja({ active, caja, onCajaChange, onSale, onLoadNewCode
   const [results, setResults] = useState([])
   const [method, setMethod] = useState('efectivo')
   const [paid, setPaid] = useState('')
+  const [cashPart, setCashPart] = useState('') // pago mixto: cuánto en efectivo
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [done, setDone] = useState(null) // { id, total, change }
@@ -106,6 +108,8 @@ export default function Caja({ active, caja, onCajaChange, onSale, onLoadNewCode
   const paidNum = parseNumber(paid)
   const hasPaid = method === 'efectivo' && Number.isFinite(paidNum)
   const change = hasPaid ? paidNum - total : null
+  const cashPartNum = parseNumber(cashPart)
+  const transferPart = Number.isFinite(cashPartNum) ? Math.round((total - cashPartNum) * 100) / 100 : null
 
   // Apagar la cámara al salir de la pestaña o si se cierra la caja
   useEffect(() => {
@@ -223,11 +227,14 @@ export default function Caja({ active, caja, onCajaChange, onSale, onLoadNewCode
 
   async function confirmSale() {
     if (hasPaid && paidNum < total) return setError('Con eso no alcanza para el total')
+    const mixto = method === 'mixto'
+    if (mixto && !(cashPartNum > 0)) return setError('Poné cuánto paga en efectivo')
+    if (mixto && cashPartNum >= total) return setError('El efectivo tiene que ser menos que el total (si paga todo en efectivo, elegí Efectivo)')
     setBusy(true)
     setError(null)
     try {
-      const res = await registerSale(cart, hasPaid ? paidNum : null, method)
-      setDone({ id: res.sale_id, total: res.total, change: hasPaid ? paidNum - Number(res.total) : null })
+      const res = await registerSale(cart, hasPaid ? paidNum : null, method, mixto ? cashPartNum : null)
+      setDone({ id: res.sale_id, total: res.total, change: hasPaid ? paidNum - Number(res.total) : null, cashPart: mixto ? cashPartNum : null })
       setStep('hecha')
       onSale?.()
     } catch (err) {
@@ -241,6 +248,7 @@ export default function Caja({ active, caja, onCajaChange, onSale, onLoadNewCode
   function newSale() {
     setCart([])
     setPaid('')
+    setCashPart('')
     setMethod('efectivo')
     setNotFound(null)
     setNoStock(null)
@@ -259,6 +267,11 @@ export default function Caja({ active, caja, onCajaChange, onSale, onLoadNewCode
           <h2>Venta registrada</h2>
           <p className="muted">Venta #{done.id}</p>
           <div className="big-amount">{fmtMoney(done.total)}</div>
+          {done.cashPart != null && (
+            <p className="muted">
+              Efectivo {fmtMoney(done.cashPart)} + Transferencia {fmtMoney(Number(done.total) - done.cashPart)}
+            </p>
+          )}
           {done.change > 0 && (
             <div className="change-box">
               Vuelto: <strong>{fmtMoney(done.change)}</strong>
@@ -326,6 +339,33 @@ export default function Caja({ active, caja, onCajaChange, onSale, onLoadNewCode
               {change !== null && (
                 <div className={`change-box ${change < 0 ? 'neg' : ''}`}>
                   {change < 0 ? 'Falta' : 'Vuelto'}: <strong>{fmtMoney(Math.abs(change))}</strong>
+                </div>
+              )}
+            </>
+          )}
+
+          {method === 'mixto' && (
+            <>
+              <h3>¿Cuánto paga en efectivo?</h3>
+              <input
+                value={cashPart}
+                onChange={(e) => {
+                  const v = e.target.value.replace(/[^\d.,]/g, '')
+                  if (/^\d{0,6}([.,]\d{0,2})?$/.test(v)) setCashPart(v)
+                }}
+                inputMode="decimal"
+                placeholder="Monto en efectivo"
+                autoFocus
+              />
+              {transferPart !== null && (
+                <div className={`change-box ${transferPart <= 0 ? 'neg' : ''}`}>
+                  {transferPart <= 0 ? (
+                    'El efectivo tiene que ser menos que el total'
+                  ) : (
+                    <>
+                      Por transferencia: <strong>{fmtMoney(transferPart)}</strong>
+                    </>
+                  )}
                 </div>
               )}
             </>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { errorText, getSales } from '../lib/api'
-import { fmtMoney, fmtQty, fmtTime, METHOD_LABEL } from '../lib/format'
+import { fmtMoney, fmtQty, fmtTime, METHOD_LABEL, saleMethodText, saleParts } from '../lib/format'
 
 
 function todayStr() {
@@ -29,7 +29,7 @@ export default function Ventas({ embedded = false }) {
 
   const total = sales.reduce((s, v) => s + Number(v.total), 0)
   const byMethod = sales.reduce((acc, v) => {
-    acc[v.payment_method] = (acc[v.payment_method] || 0) + Number(v.total)
+    for (const [m, t] of saleParts(v)) acc[m] = (acc[m] || 0) + t
     return acc
   }, {})
 
@@ -59,7 +59,7 @@ export default function Ventas({ embedded = false }) {
           <li key={s.id} className="sale" onClick={() => setOpen(open === s.id ? null : s.id)}>
             <div className="sale-head">
               <span>
-                #{s.id} · {fmtTime(s.created_at)} <small className="muted">{METHOD_LABEL[s.payment_method] || s.payment_method}</small>
+                #{s.id} · {fmtTime(s.created_at)} <small className="muted">{saleMethodText(s)}</small>
               </span>
               <strong>{fmtMoney(s.total)}</strong>
             </div>

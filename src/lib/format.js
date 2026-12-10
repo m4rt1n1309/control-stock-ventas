@@ -22,6 +22,24 @@ export const METHOD_LABEL = {
   debito: 'Débito',
   credito: 'Crédito',
   transferencia: 'Transf. / QR',
+  mixto: 'Efectivo + Transf.',
+}
+
+/** Medios de pago de una venta: [[medio, monto], ...]. La mixta se reparte en efectivo y transferencia. */
+export function saleParts(s) {
+  if (s.payment_method !== 'mixto') return [[s.payment_method, Number(s.total)]]
+  const cash = Number(s.cash_part) || 0
+  return [
+    ['efectivo', cash],
+    ['transferencia', Number(s.total) - cash],
+  ]
+}
+
+/** Texto del medio de pago para listados (en la mixta muestra cuánto fue de cada uno). */
+export function saleMethodText(s) {
+  if (s.payment_method !== 'mixto') return METHOD_LABEL[s.payment_method] || s.payment_method
+  const [[, cash], [, transf]] = saleParts(s)
+  return `Efectivo ${fmtMoney(cash)} + Transf. ${fmtMoney(transf)}`
 }
 
 // ---------- Cantidades: unidades o kilos (productos por peso) ----------

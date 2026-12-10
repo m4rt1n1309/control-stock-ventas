@@ -1,6 +1,6 @@
 import { fetchTable } from './api'
 import { APP_NAME } from './license'
-import { fmtDate, fmtDateTime, fmtMoney, fmtQty, METHOD_LABEL } from './format'
+import { fmtDate, fmtDateTime, fmtMoney, fmtQty, saleMethodText } from './format'
 
 const pad = (n) => String(n).padStart(2, '0')
 const fecha = (iso) => (iso ? fmtDateTime(iso) : '')
@@ -91,7 +91,7 @@ export async function downloadBackup(onProgress = () => {}) {
         .map((it) => `${fmtQty(it.quantity, it.sold_by_weight)} x ${it.name} = ${fmtMoney(it.subtotal)}`)
         .join('\n'),
       plata(s.total),
-      METHOD_LABEL[s.payment_method] || s.payment_method,
+      saleMethodText(s),
       plata(s.paid),
       plata(s.change_given),
       s.user_email || '',

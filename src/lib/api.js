@@ -93,12 +93,13 @@ export async function addStock(productId, quantity, note = null) {
   return check(await supabase.rpc('add_stock', { p_product_id: productId, p_quantity: quantity, p_note: note }))
 }
 
-export async function registerSale(items, paid, paymentMethod) {
+export async function registerSale(items, paid, paymentMethod, cashPart = null) {
   return check(
     await supabase.rpc('register_sale', {
       p_items: items.map((i) => ({ product_id: i.product.id, quantity: i.qty })),
       p_paid: paid,
       p_payment_method: paymentMethod,
+      p_cash_part: cashPart,
     }),
   )
 }
@@ -134,7 +135,7 @@ export function getAllSales(from, to) {
   return fetchAll(() =>
     supabase
       .from('sales')
-      .select('id, created_at, total, payment_method, sale_items(name, quantity, subtotal, sold_by_weight)')
+      .select('id, created_at, total, payment_method, cash_part, sale_items(name, quantity, subtotal, sold_by_weight)')
       .gte('created_at', from.toISOString())
       .lt('created_at', to.toISOString())
       .order('created_at')
