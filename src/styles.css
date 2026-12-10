@@ -140,6 +140,7 @@ input:focus, select:focus { outline: 2px solid var(--primary); outline-offset: -
 .center { text-align: center; }
 .neg { color: var(--err); }
 .pos { color: var(--ok); }
+.price-new { color: var(--primary); }
 .danger strong { color: var(--err); }
 .empty { text-align: center; color: var(--muted); padding: 20px 0; }
 .hint { font-size: 0.85rem; color: var(--muted); margin: 4px 0; text-align: center; }

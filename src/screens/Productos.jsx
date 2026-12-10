@@ -15,6 +15,9 @@ export default function Productos({ readOnly = false, initialLowOnly = false, on
   const [selected, setSelected] = useState(null)
   const [categories, setCategories] = useState([])
   const [showBulk, setShowBulk] = useState(false)
+  // Aumento de precios: la categoría elegida filtra la lista y se ve el precio nuevo
+  const [bulkCategory, setBulkCategory] = useState('')
+  const [bulkPercent, setBulkPercent] = useState('')
 
   const [visible, setVisible] = useState(SHOW_STEP)
   const lastRequest = useRef(0)
@@ -40,7 +43,7 @@ export default function Productos({ readOnly = false, initialLowOnly = false, on
 
   useEffect(() => {
     setVisible(SHOW_STEP)
-  }, [q, lowOnly, expOnly])
+  }, [q, lowOnly, expOnly, showBulk, bulkCategory])
 
   useEffect(() => {
     getCategories().then(setCategories).catch(() => {})
@@ -75,6 +78,9 @@ export default function Productos({ readOnly = false, initialLowOnly = false, on
     .sort((a, b) => a.expires_on.localeCompare(b.expires_on))
   let shown = lowOnly ? items.filter((p) => p.stock <= p.min_stock) : items
   if (expOnly) shown = expiring.filter((p) => !lowOnly || p.stock <= p.min_stock)
+  if (showBulk && bulkCategory) shown = shown.filter((p) => (p.category || '') === bulkCategory)
+  const pct = parseNumber(bulkPercent)
+  const newPrice = showBulk && Number.isFinite(pct) && pct !== 0 ? (p) => Math.round(Number(p.sale_price) * (1 + pct / 100) * 100) / 100 : null
   const lowCount = items.filter((p) => p.stock <= p.min_stock).length
 
   return (
@@ -91,7 +97,14 @@ export default function Productos({ readOnly = false, initialLowOnly = false, on
           Por vencer {expiring.length > 0 && <span className="badge">{expiring.length}</span>}
         </label>
         {!readOnly && (
-          <button className="btn small secondary" onClick={() => setShowBulk(!showBulk)}>
+          <button
+            className="btn small secondary"
+            onClick={() => {
+              setShowBulk(!showBulk)
+              setBulkCategory('')
+              setBulkPercent('')
+            }}
+          >
             % Aumentar precios
           </button>
         )}
@@ -100,8 +113,15 @@ export default function Productos({ readOnly = false, initialLowOnly = false, on
       {showBulk && !readOnly && (
         <BulkPrices
           categories={categories}
+          category={bulkCategory}
+          setCategory={setBulkCategory}
+          percent={bulkPercent}
+          setPercent={setBulkPercent}
+          count={q || lowOnly || expOnly ? null : shown.length}
           onDone={() => {
             setShowBulk(false)
+            setBulkCategory('')
+            setBulkPercent('')
             load()
           }}
         />
@@ -120,6 +140,7 @@ export default function Productos({ readOnly = false, initialLowOnly = false, on
               <span>{p.name}</span>
               <small className="muted">
                 {p.category || 'Sin categoría'} · {fmtMoney(p.sale_price)}
+                {newPrice && <b className="price-new"> → {fmtMoney(newPrice(p))}</b>}
                 {p.sold_by_weight ? ' /kg' : ''}
               </small>
               {p.expires_on && (expOnly || expiryInfo(p.expires_on).level) && (
@@ -140,9 +161,7 @@ export default function Productos({ readOnly = false, initialLowOnly = false, on
   )
 }
 
-function BulkPrices({ categories, onDone }) {
-  const [percent, setPercent] = useState('')
-  const [category, setCategory] = useState('')
+function BulkPrices({ categories, category, setCategory, percent, setPercent, count, onDone }) {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
 
@@ -174,6 +193,13 @@ function BulkPrices({ categories, onDone }) {
         </select>
         <input value={percent} onChange={(e) => setPercent(e.target.value)} inputMode="decimal" placeholder="% (ej: 10)" />
       </div>
+      {count !== null && (
+        <p className="muted">
+          {category ? `Abajo ves solo los productos de ${category}` : 'Se aplica a todos los productos de la lista'} ({count}
+          {count === 1 ? ' producto' : ' productos'}).
+          {Number.isFinite(parseNumber(percent)) && parseNumber(percent) !== 0 && ' Al lado de cada precio está cómo queda.'}
+        </p>
+      )}
       {msg && <p className={`msg ${msg.type}`}>{msg.text}</p>}
       <button className="btn primary block" onClick={apply} disabled={busy}>
         Aplicar
