@@ -35,6 +35,13 @@ export function saleParts(s) {
   ]
 }
 
+/** ¿La venta se pagó (toda o una parte) con ese medio? La mixta cuenta como efectivo y como transferencia. */
+export const saleHasMethod = (s, m) => !m || saleParts(s).some(([pm, t]) => pm === m && t > 0)
+
+/** Cuánto de la venta se pagó con ese medio (sin medio: el total). */
+export const saleAmountFor = (s, m) =>
+  !m ? Number(s.total) : saleParts(s).reduce((sum, [pm, t]) => (pm === m ? sum + t : sum), 0)
+
 /** Texto del medio de pago para listados (en la mixta muestra cuánto fue de cada uno). */
 export function saleMethodText(s) {
   if (s.payment_method !== 'mixto') return METHOD_LABEL[s.payment_method] || s.payment_method

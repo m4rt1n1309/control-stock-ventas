@@ -104,6 +104,11 @@ export async function registerSale(items, paid, paymentMethod, cashPart = null) 
   )
 }
 
+/** Anula una venta de la caja abierta: devuelve el stock y la borra. */
+export async function cancelSale(saleId) {
+  return check(await supabase.rpc('cancel_sale', { p_sale_id: saleId }))
+}
+
 export async function updatePricesByPercent(percent, category) {
   return check(await supabase.rpc('update_prices_by_percent', { p_percent: percent, p_category: category || null }))
 }

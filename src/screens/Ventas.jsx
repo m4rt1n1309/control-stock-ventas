@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { errorText, getSales } from '../lib/api'
-import { fmtMoney, fmtQty, fmtTime, METHOD_LABEL, saleMethodText, saleParts } from '../lib/format'
+import FiltroPago from '../components/FiltroPago'
+import { fmtMoney, fmtQty, fmtTime, METHOD_LABEL, saleHasMethod, saleMethodText, saleParts } from '../lib/format'
 
 
 function todayStr() {
@@ -14,6 +15,7 @@ export default function Ventas({ embedded = false }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [open, setOpen] = useState(null)
+  const [filter, setFilter] = useState(null) // medio de pago elegido, o null = todas
 
   useEffect(() => {
     const [y, m, d] = day.split('-').map(Number)
@@ -21,6 +23,7 @@ export default function Ventas({ embedded = false }) {
     const to = new Date(y, m - 1, d + 1)
     setLoading(true)
     setError(null)
+    setFilter(null)
     getSales(from, to)
       .then(setSales)
       .catch((err) => setError(errorText(err)))
@@ -44,9 +47,9 @@ export default function Ventas({ embedded = false }) {
         </div>
         <p className="muted">{sales.length} ventas</p>
         {Object.entries(byMethod).map(([m, v]) => (
-          <div key={m} className="total small">
+          <div key={m} className="total small pickable" role="button" onClick={() => setFilter(m)}>
             <span>{METHOD_LABEL[m] || m}</span>
-            <span>{fmtMoney(v)}</span>
+            <span>{fmtMoney(v)} ›</span>
           </div>
         ))}
       </div>
@@ -54,8 +57,10 @@ export default function Ventas({ embedded = false }) {
       {error && <p className="msg error">{error}</p>}
       {loading && <p className="empty">Cargando…</p>}
 
+      {!loading && <FiltroPago sales={sales} value={filter} onChange={setFilter} />}
+
       <ul className="list">
-        {sales.map((s) => (
+        {sales.filter((s) => saleHasMethod(s, filter)).map((s) => (
           <li key={s.id} className="sale" onClick={() => setOpen(open === s.id ? null : s.id)}>
             <div className="sale-head">
               <span>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Scanner from '../components/Scanner'
 import AbrirCaja from '../components/AbrirCaja'
 import PesoDialog from '../components/PesoDialog'
-import { errorText, findByBarcode, registerSale, searchProducts } from '../lib/api'
+import { cancelSale, errorText, findByBarcode, registerSale, searchProducts } from '../lib/api'
 import { fmtMoney, fmtQty, parseNumber, roundKg } from '../lib/format'
 import { useHardwareScanner, useUsbScanner } from '../lib/useHardwareScanner'
 
@@ -98,6 +98,7 @@ export default function Caja({ active, caja, onCajaChange, onSale, onLoadNewCode
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [done, setDone] = useState(null) // { id, total, change }
+  const [confirmCancel, setConfirmCancel] = useState(false) // pidió anular la venta recién hecha
   const toastTimer = useRef(null)
   // Siempre la lista más nueva: con el lector USB pueden entrar dos lecturas seguidas
   const cartRef = useRef(cart)
@@ -245,7 +246,28 @@ export default function Caja({ active, caja, onCajaChange, onSale, onLoadNewCode
     }
   }
 
+  // Cobró de una forma y al final paga de otra: se anula la venta y se vuelve a cobrar con los mismos productos
+  async function cancelDoneSale() {
+    setBusy(true)
+    setError(null)
+    try {
+      await cancelSale(done.id)
+      setConfirmCancel(false)
+      setDone(null)
+      setPaid('')
+      setCashPart('')
+      setStep('cobrar')
+      onSale?.()
+    } catch (err) {
+      setError(errorText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   function newSale() {
+    setConfirmCancel(false)
+    setError(null)
     setCart([])
     setPaid('')
     setCashPart('')
@@ -287,9 +309,29 @@ export default function Caja({ active, caja, onCajaChange, onSale, onLoadNewCode
               ))}
             </div>
           )}
-          <button className="btn primary block big" onClick={newSale}>
+          <button className="btn primary block big" onClick={newSale} disabled={busy}>
             🛒 Nueva venta
           </button>
+          {error && <p className="msg error">{error}</p>}
+          {confirmCancel ? (
+            <div className="cancel-box">
+              <p>
+                ¿Anular la venta #{done.id}? Los productos vuelven al stock y podés cobrarla de otra forma.
+              </p>
+              <div className="actions">
+                <button className="btn secondary" onClick={() => setConfirmCancel(false)} disabled={busy}>
+                  No
+                </button>
+                <button className="btn danger" onClick={cancelDoneSale} disabled={busy}>
+                  {busy ? 'Anulando…' : 'Sí, anular'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button className="btn link" onClick={() => setConfirmCancel(true)}>
+              ↩ Anular esta venta (cobrar de otra forma)
+            </button>
+          )}
         </div>
       </div>
     )

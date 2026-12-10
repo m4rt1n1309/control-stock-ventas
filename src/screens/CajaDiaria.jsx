@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import AbrirCaja from '../components/AbrirCaja'
 import CierreMes from '../components/CierreMes'
+import FiltroPago from '../components/FiltroPago'
 import CopiaDatos from '../components/CopiaDatos'
 import MasVendidos from '../components/MasVendidos'
 import ResumenCaja, { DiffRow } from '../components/ResumenCaja'
 import Ventas from './Ventas'
 import {
   addCashMovement,
+  cancelSale,
   closeSession,
   errorText,
   getCashMovements,
@@ -14,7 +16,7 @@ import {
   getSessionSales,
   getSessionSummary,
 } from '../lib/api'
-import { fmtDateTime, fmtMoney, fmtTime, parseNumber, saleMethodText } from '../lib/format'
+import { fmtDateTime, fmtMoney, fmtQty, fmtTime, parseNumber, saleHasMethod, saleMethodText } from '../lib/format'
 
 const VIEWS = [
   ['actual', 'Caja actual'],
@@ -56,10 +58,19 @@ function CajaActual({ caja, onCajaChange }) {
   const [mode, setMode] = useState(null) // null | 'ingreso' | 'egreso' | 'cerrar'
   const [closed, setClosed] = useState(null) // resultado del cierre recién hecho
   const [showSales, setShowSales] = useState(false)
+  const [salesFilter, setSalesFilter] = useState(null) // medio de pago elegido, o null = todas
+  const [salesKey, setSalesKey] = useState(0) // para recargar la lista de ventas
+
+  function pickMethod(m) {
+    setSalesFilter(m)
+    setShowSales(true)
+    setTimeout(() => document.getElementById('ventas-caja')?.scrollIntoView({ behavior: 'smooth' }), 50)
+  }
 
   async function load() {
     if (!caja) return
     setError(null)
+    setSalesKey((k) => k + 1)
     try {
       const [s, m] = await Promise.all([getSessionSummary(caja.id), getCashMovements(caja.id)])
       setSummary(s)
@@ -116,7 +127,7 @@ function CajaActual({ caja, onCajaChange }) {
               <span>Efectivo que debería haber</span>
               <strong>{fmtMoney(summary.expected_cash)}</strong>
             </div>
-            <ResumenCaja summary={summary} />
+            <ResumenCaja summary={summary} onPick={pickMethod} />
           </>
         )}
       </div>
@@ -180,10 +191,18 @@ function CajaActual({ caja, onCajaChange }) {
         </>
       )}
 
-      <button className="btn link" onClick={() => setShowSales(!showSales)}>
+      <button id="ventas-caja" className="btn link" onClick={() => setShowSales(!showSales)}>
         {showSales ? '▾ Ocultar ventas de esta caja' : '▸ Ver ventas de esta caja'}
       </button>
-      {showSales && <SessionSales sessionId={caja.id} />}
+      {showSales && (
+        <SessionSales
+          key={salesKey}
+          sessionId={caja.id}
+          filter={salesFilter}
+          onFilter={setSalesFilter}
+          onCanceled={load}
+        />
+      )}
     </>
   )
 }
@@ -304,7 +323,7 @@ function CloseForm({ caja, summary, onCancel, onClosed, onRefresh }) {
   )
 }
 
-function SessionSales({ sessionId }) {
+function SessionSales({ sessionId, filter, onFilter, onCanceled }) {
   const [sales, setSales] = useState(null)
   const [open, setOpen] = useState(null)
 
@@ -315,32 +334,85 @@ function SessionSales({ sessionId }) {
   if (!sales) return <p className="empty">Cargando…</p>
   if (!sales.length) return <p className="empty">Todavía no hay ventas en esta caja</p>
 
+  const shown = sales.filter((s) => saleHasMethod(s, filter))
+
   return (
-    <ul className="list">
-      {sales.map((s) => (
-        <li key={s.id} className="sale" onClick={() => setOpen(open === s.id ? null : s.id)}>
-          <div className="sale-head">
-            <span>
-              #{s.id} · {fmtTime(s.created_at)}{' '}
-              <small className="muted">{saleMethodText(s)}</small>
-            </span>
-            <strong>{fmtMoney(s.total)}</strong>
-          </div>
-          {open === s.id && (
-            <ul className="sale-items">
-              {s.sale_items.map((it) => (
-                <li key={it.id}>
-                  <span>
-                    {it.quantity} × {it.name}
-                  </span>
-                  <span>{fmtMoney(it.subtotal)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </li>
-      ))}
-    </ul>
+    <>
+      <FiltroPago sales={sales} value={filter} onChange={onFilter} />
+      {!shown.length && <p className="empty">No hay ventas con ese medio de pago</p>}
+      <ul className="list">
+        {shown.map((s) => (
+          <li key={s.id} className="sale" onClick={() => setOpen(open === s.id ? null : s.id)}>
+            <div className="sale-head">
+              <span>
+                #{s.id} · {fmtTime(s.created_at)}{' '}
+                <small className="muted">{saleMethodText(s)}</small>
+              </span>
+              <strong>{fmtMoney(s.total)}</strong>
+            </div>
+            {open === s.id && (
+              <div onClick={(e) => e.stopPropagation()}>
+                <ul className="sale-items">
+                  {s.sale_items.map((it) => (
+                    <li key={it.id}>
+                      <span>
+                        {it.sold_by_weight ? `${fmtQty(it.quantity, true)} de` : `${it.quantity} ×`} {it.name}
+                      </span>
+                      <span>{fmtMoney(it.subtotal)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <AnularVenta sale={s} onDone={onCanceled} />
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+/** Botón para anular una venta de la caja abierta (pide confirmación). */
+function AnularVenta({ sale, onDone }) {
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+
+  async function cancel() {
+    setBusy(true)
+    setError(null)
+    try {
+      await cancelSale(sale.id)
+      onDone()
+    } catch (err) {
+      setError(errorText(err))
+      setBusy(false)
+    }
+  }
+
+  if (!asking) {
+    return (
+      <button className="btn link danger-text" onClick={() => setAsking(true)}>
+        ↩ Anular esta venta
+      </button>
+    )
+  }
+  return (
+    <div className="cancel-box">
+      <p>
+        ¿Anular la venta #{sale.id} de {fmtMoney(sale.total)}? Los productos vuelven al stock y la venta se borra de la
+        caja. Si pagó de otra forma, hacé la venta de nuevo en Vender.
+      </p>
+      {error && <p className="msg error">{error}</p>}
+      <div className="actions">
+        <button className="btn secondary" onClick={() => setAsking(false)} disabled={busy}>
+          No
+        </button>
+        <button className="btn danger" onClick={cancel} disabled={busy}>
+          {busy ? 'Anulando…' : 'Sí, anular'}
+        </button>
+      </div>
+    </div>
   )
 }
 

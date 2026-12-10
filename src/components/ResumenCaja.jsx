@@ -4,8 +4,9 @@ import { fmtMoney, METHOD_LABEL } from '../lib/format'
  * Resumen de una caja: efectivo esperado y ventas por medio de pago.
  * `summary` es lo que devuelve cash_session_summary / close_cash_session.
  * Si tiene counted_cash, muestra también el arqueo (contado y diferencia).
+ * Con `onPick`, cada medio de pago se puede tocar para ver sus ventas.
  */
-export default function ResumenCaja({ summary }) {
+export default function ResumenCaja({ summary, onPick }) {
   const by = summary.by_method || {}
   const others = Object.entries(by).filter(([m]) => m !== 'efectivo')
   const hasCount = summary.counted_cash !== undefined && summary.counted_cash !== null
@@ -30,22 +31,27 @@ export default function ResumenCaja({ summary }) {
       <h3>🧾 Ventas</h3>
       <dl className="rows">
         <Row label={`Total vendido (${summary.sales_count} ${summary.sales_count === 1 ? 'venta' : 'ventas'})`} value={summary.total_sales} strong />
-        {Number(summary.cash_sales) > 0 && <Row label="Efectivo" value={summary.cash_sales} />}
+        {Number(summary.cash_sales) > 0 && (
+          <Row label="Efectivo" value={summary.cash_sales} onClick={onPick && (() => onPick('efectivo'))} />
+        )}
         {others.map(([m, v]) => (
-          <Row key={m} label={METHOD_LABEL[m] || m} value={v} />
+          <Row key={m} label={METHOD_LABEL[m] || m} value={v} onClick={onPick && (() => onPick(m))} />
         ))}
       </dl>
+      {onPick && <p className="muted small-hint">Tocá un medio de pago para ver sus ventas.</p>}
     </div>
   )
 }
 
-function Row({ label, value, sign, strong }) {
+function Row({ label, value, sign, strong, onClick }) {
+  const cls = [strong && 'strong', onClick && 'pickable'].filter(Boolean).join(' ')
   return (
-    <div className={strong ? 'strong' : ''}>
+    <div className={cls} onClick={onClick} role={onClick ? 'button' : undefined}>
       <dt>{label}</dt>
       <dd>
         {sign ? `${sign} ` : ''}
         {fmtMoney(value)}
+        {onClick ? ' ›' : ''}
       </dd>
     </div>
   )
